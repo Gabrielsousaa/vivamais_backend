@@ -1,0 +1,15 @@
+# dependencias
+node_modules/
+
+# compilação do Typescript
+dist/
+
+# variáveis de Ambiente
+.env
+
+# logs
+*.log
+
+# arquivos gerados automaticamente
+swagger-output.json
+

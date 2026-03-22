@@ -1,13 +1,17 @@
 import dotenv from "dotenv"
 dotenv.config()
-
+import cors from 'cors'
 import express from "express"
 const app = express()
+
+app.use(cors({
+    origin: 'http://localhost:3001',
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+}))
+
 const router = express.Router();
 
-interface IServerRequest {
-    SYS_PORT: number
-}
 
 import swaggerUi from 'swagger-ui-express'
 import swaggerFile from './swagger-output.json' with { type: "json" }
@@ -20,19 +24,20 @@ import doutoresRoutes from "./routes/routesDoutores.js"
 import logger from "./utils/logger.js"
 import { login } from "./middlewares/auth.js"
 
+
 app.use(express.urlencoded({ extended: true }))
 app.use(express.json())
+
+
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerFile))
-router.post("/login", login)
+
 app.use(consultasRoutes, pacientesRoutes, doutoresRoutes, router)
+router.post("/login", login)
 
 
+app.listen(process.env.SYS_PORT, () => {
 
-const env = process.env as unknown as IServerRequest
-
-app.listen(env.SYS_PORT, () => {
-
-    logger.info(`Server running on port ${env.SYS_PORT}`)
+    logger.info(`Server running on port ${process.env.SYS_PORT}`)
 
     connectDatabase();
 

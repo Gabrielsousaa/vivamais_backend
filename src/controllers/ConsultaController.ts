@@ -57,7 +57,7 @@ export async function findAll(req: Request, res: Response) {
         { model: Doutor, as: "doutor", attributes: ['nome'] }]
     })
 
-    return res.json({ consultas })
+    return res.json(consultas)
 
 }
 export async function findOne(req: Request, res: Response) {

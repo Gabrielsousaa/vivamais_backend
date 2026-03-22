@@ -1,6 +1,6 @@
-import { type Request, type Response, type NextFunction } from "express";
 import dotenv from "dotenv";
 dotenv.config();
+import { type Request, type Response, type NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import logger from "../utils/logger.js";
 import Doutor from "../models/Doutor.js";
@@ -26,25 +26,30 @@ type UserLoginResponse = IDoutorRequest | IPacienteRequest
 
 
 export const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
-    const authHeader = req.headers.authorization;
+    const authHeader = req.headers.authorization || req.headers['authorization']
 
-    if (!authHeader) {
+    if (!authHeader || typeof authHeader !== 'string') {
         return res.status(401).json({ msg: "Token não fornecido" });
     }
 
-    // O formato costuma ser "Bearer <TOKEN>"
-    const [, token] = authHeader.split(" ");
+    const token = authHeader.replace(/bearer/i, "").trim();
 
     if (!token) {
-        logger.warn("Token não fornecido no header de autorização")
-        return res.status(401).json({ msg: "Token inválido" });
+        return res.status(401).json({ msg: "Token malformado ou vazio" })
     }
 
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET as string, { ignoreExpiration: true });
-        req.user = decoded as UserLoginResponse; // Armazena os dados do usuário no objeto de requisição para uso posterior
 
-        return next(); // Autorizado! Pode seguir para o Controller
+        const secret = process.env.JWT_SECRET
+
+        if (!secret) {
+            console.error("erro critico")
+            return res.status(500).json({ msg: "Erro interno: Segredo não configurado" })
+        }
+        const decoded = jwt.verify(token, secret); // Verifique sem o 'as string' para testar se o TS reclama do .env
+        req.user = decoded as UserLoginResponse;
+
+        return next()
 
     } catch (err) {
 
@@ -53,16 +58,17 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction) 
     }
 };
 
-export const checkRole = (rolePermitida: string) => {
+export const checkRole = (roles: string[]) => {
     return (req: Request, res: Response, next: NextFunction) => {
 
-        const usuario = req.user
+        const usuario = req.user?.role
 
-        if (usuario && usuario.role === rolePermitida) {
-
-            return next(); // Permissão concedida, segue para o Controller
+        if (!usuario || !roles.includes(usuario)) {
+            logger.warn(`[Acesso Negado]: Usuário com role ${usuario} tentou acessar sua rota restrita. `)
+            return res.status(403).json({ msg: "Você não tem permissão para acessar este recurso. " })
+            // Permissão concedida, segue para o Controller
         }
-        return res.status(403).json({ msg: "Acesso negado: função insuficiente" });
+        next();
     };
 };
 
@@ -76,8 +82,9 @@ export async function login(req: Request, res: Response) {
         user = await Doutor.findOne({ where: { crm: identifier } }) as unknown as IDoutorRequest
         role = "doutor";
 
+
         if (!user) {
-            user = await Paciente.findOne({ where: { email: identifier } })  as unknown as IPacienteRequest
+            user = await Paciente.findOne({ where: { email: identifier } }) as unknown as IPacienteRequest
             role = "paciente";
         }
 
@@ -85,15 +92,24 @@ export async function login(req: Request, res: Response) {
             return res.status(404).json({ msg: "Usuário não encontrado" });
         }
 
+        if (identifier == null || identifier == "" || identifier == " ") {
+            return res.status(404).json({ msg: "Usuario vazio" })
+        }
+
+        if (password == null || password == " " || password == "") {
+            return res.status(404).json({ msg: "Senha vazia " })
+        }
+
         const isPasswordValid = await bcrypt.compare(password, user.password);
+
         if (!isPasswordValid) {
             return res.status(404).json({ msg: "Usuário/Senha inválidas" });
         }
-        const token = jwt.sign({ id: user.id, role: role}, process.env.JWT_SECRET as string, { expiresIn: "1d" });
+        const token = jwt.sign({ id: user.id, role: role }, process.env.JWT_SECRET as string, { expiresIn: "1d" });
 
         return res.status(200).json({ msg: `Login realizado com sucesso ${user.nome}`, token, role });
 
     } catch (error) {
-        return res.status(500).json({ msg: "Erro interno no servidor" });
+        return res.status(500).json({ msg: "Erro interno no servidor", error });
     }
 }
